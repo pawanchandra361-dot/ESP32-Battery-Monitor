@@ -1,136 +1,180 @@
-# ESP32 Battery Monitor — 1S Li-ion Charger, Protection & Fuel Gauge (Rev A)
+# ESP32 Battery Monitor — 1S Li-ion Charger, Protection & Fuel Gauge
 
-> **Status: Rev A — built, did not work as intended. Kept public as an honest design log.**
-> The charger and protection sections are wired correctly, but the fuel-gauge current-sense path
-> was connected wrong, so SOC / SOH / current could not be read. The root cause, the evidence and
-> the Rev B fixes are documented below in [Rev A lessons learned](#rev-a-lessons-learned).
+![Rev](https://img.shields.io/badge/hardware-Rev%20B-blue) ![DRC](https://img.shields.io/badge/DRC-0%20errors-brightgreen) ![ERC](https://img.shields.io/badge/ERC-0%20errors-brightgreen) ![Parity](https://img.shields.io/badge/sch%E2%86%94pcb%20parity-0%20issues-brightgreen) ![Status](https://img.shields.io/badge/Rev%20B-awaiting%20fabrication-orange)
 
 A single-cell (1S) Li-ion board that charges from USB-C, protects the cell, and reports
 **State of Charge (SOC), State of Health (SOH), voltage, current, power and temperature**
 over I²C to an ESP32, which shows them on an OLED, a serial console and a Wi-Fi dashboard.
 
-![3D view](docs/images/battery_3d_top.png)
+> **Revision status — read first**
+> - **Rev A** was fabricated and assembled. It powered up but **did not deliver usable
+>   SOC / SOH / current data and charged poorly.** I traced this to three design errors in my
+>   schematic. They are documented openly below.
+> - **Rev B** (this branch) fixes all three. It passes ERC, DRC and schematic↔PCB parity with zero
+>   errors. **Rev B has not been fabricated or bench-tested yet**, so treat it as "design-verified",
+>   not "hardware-proven". Bring-up results will be added here.
+
+![3D view, Rev B](docs/images/battery_3d_top.png)
 
 | | |
 |---|---|
 | Board | 50.8 × 49.5 mm, 2-layer FR-4 |
 | Cell | 1S Li-ion / Li-Po, XT30 connector (BT1) |
-| Input | USB-C (5 V), CC pull-downs 5.1 kΩ |
-| Charge current | ≈ 790 mA (ISET 1.13 kΩ), input limit ≈ 1.3 A (ILIM 1.18 kΩ) |
+| Input | USB-C 5 V, CC pull-downs 5.1 kΩ |
+| Charge current | ≈ 790 mA (ISET 1.13 kΩ); input limit ≈ 1.3 A (ILIM 1.18 kΩ) |
+| Fuel gauge | TI BQ27441-G1, 10 mΩ high-side sense |
 | MCU | ESP32-WROOM-32U (u.FL antenna) |
 | Tools | KiCad 9/10, Arduino-ESP32 core 3.x |
 
 ---
 
-## Block diagram
+## Block diagram (Rev B)
 
 ```mermaid
 flowchart LR
-    USB[USB-C J1<br/>VBUS] --> D1[Schottky D1] --> CHG[BQ24075<br/>charger + power-path]
-    CHG -- BAT --> CELL[(1S Li-ion<br/>BT1)]
-    CELL -- BAT− --> PROT[DW01A + FS8205A<br/>protection]
-    PROT --> GND[System GND / PACK−]
-    CHG -- OUT --> LDO[SPX3819 3.3 V LDO] -- JP1 --> V33[+3V3]
-    V33 --> ESP[ESP32-WROOM-32U]
-    GAUGE[BQ27441-G1<br/>fuel gauge 0x55] -- I²C SDA IO23 / SCL IO22 --> ESP
-    GAUGE -- GPOUT → IO27 --> ESP
+    USB[USB-C J1<br/>VBUS] --> D1[Schottky D1] --> CHG[BQ24075 U2<br/>charger + power-path]
+    CHG -- BAT --> VSYS((VSYS_BAT))
+    VSYS -- SRN --- RS[R12 10 mΩ<br/>sense]
+    RS -- SRP --- CELLP((BATTERY +))
+    CELLP --> CELL[(1S Li-ion BT1)]
+    CELL -- BAT− --> PROT[DW01A U3 + FS8205A U4<br/>protection] --> GND[System GND]
+    CHG -- OUT --> LDO[SPX3819 U5 3.3 V] -- JP1 closed --> V33[+3V3]
+    V33 --> ESP[ESP32-WROOM-32U U8]
+    GAUGE[BQ27441-G1 U6<br/>I²C 0x55] -- SDA IO23 / SCL IO22 / GPOUT IO27 --> ESP
+    CELLP -. BAT Kelvin .- GAUGE
     ESP -- I²C --> OLED[SSD1306 OLED J6]
-    CELL -. BAT / SRP / SRN .- GAUGE
 ```
 
-## Main parts
-
-| Ref | Part | Function |
-|---|---|---|
-| U2 | TI **BQ24075** (VQFN-16) | USB Li-ion charger with power-path (OUT), CHG → red LED, PGOOD → blue LED |
-| U3 + U4 | **DW01A** + **FS8205A** dual N-MOSFET | Over-charge, over-discharge, over-current, short protection on BAT− |
-| U6 | TI **BQ27441-G1** | Impedance Track fuel gauge: SOC, SOH, FCC, voltage, current, temperature |
-| R12 | 10 mΩ 1206 | Coulomb-counter sense resistor (see Rev A fault) |
-| U5 | SPX3819-3.3 | 3.3 V LDO for ESP32 / OLED / pull-ups |
-| U8 | ESP32-WROOM-32U | Reads the gauge, drives OLED and Wi-Fi |
-| J2 | 1×6 header | CP2102 programming (TX/RX/DTR/RTS/3V3/GND) |
-| J3, J6 | JST-EH 4-pin | I²C expansion / OLED |
-
-Full BOM: [`docs/BatteryMonitor_BOM.csv`](docs/BatteryMonitor_BOM.csv) · Schematic: [`docs/BatteryMonitor_schematic.pdf`](docs/BatteryMonitor_schematic.pdf)
-
-## ESP32 pin map
-
-| Signal | ESP32 | Notes |
-|---|---|---|
-| I2C_SDA | IO23 | BQ27441, J3, J6 — 5.1 kΩ pull-up (R19) |
-| I2C_SCL | IO22 | BQ27441, J3, J6 — 5.1 kΩ pull-up (R18) |
-| GPOUT | IO27 | BQ27441 SOC-change interrupt, 10 kΩ pull-up (R15) |
-| TX / RX | IO1 / IO3 | J2 programming header |
-| BOOT / EN | IO0 / EN | J2 auto-reset |
+All battery current, charge and discharge, now flows through R12. The gauge sees it on SRP (cell
+side) and SRN (system side), exactly as the TI datasheet asks: *"SRP to the battery pack side of
+RSENSE and SRN to the system side of the RSENSE."*
 
 ---
 
-## Rev A lessons learned
+## What went wrong in Rev A, and what Rev B changes
 
-The board was assembled and powered, but **no usable SOC, SOH or current readings were obtained.**
-A netlist review (KiCad → `sch export netlist`) shows why.
+I found these by exporting the Rev A netlist and checking every power and control net against
+the TI datasheets (SLUSBH1 for the BQ27441-G1, SLUS810 for the BQ24075).
 
-### 🔴 Fault 1 — the sense resistor is not in the current path
+### 1. 🔴 Sense resistor R12 was not in the battery current path
+**Rev A netlist**
 
-| Net | Connected to |
+| Net | Members |
 |---|---|
-| `BATTERY +` | BT1+, charger BAT, gauge BAT, **gauge SRP**, **R12 pin 2**, DW01A VCC (via R14) |
-| `Net-(U6-SRN)` | **R12 pin 1, gauge SRN — nothing else** |
-| `BATT_NEG_RAW` | BT1−, DW01A GND, FS8205A S1 |
+| `BATTERY +` | BT1+, **U2 BAT (charger)**, C5, C9, C13, C42, R14, TP3, U6 BAT, U6 SRP, R12 pin 2 |
+| `Net-(U6-SRN)` | R12 pin 1, U6 SRN — **nothing else** |
 
-R12 hangs off `BATTERY +` with its other end going only to SRN. No battery current flows through it,
-so the coulomb counter always sees ~0 A. Without current integration the gauge can neither track
-SOC properly nor learn full-charge capacity (FCC), so SOH never becomes valid.
+The charger's BAT pin sat directly on the cell. R12 hung off the same node with its other end
+going only to the gauge's SRN pin. No current ever flowed through it, so the coulomb counter read
+≈ 0 mA. With no current, the BQ27441 cannot integrate charge, cannot learn full-charge capacity
+(FCC), and SOH never becomes valid. SOC falls back to voltage-only estimates.
 
-### 🔴 Fault 2 — high-side connection on a low-side gauge
+**Rev B fix:** a new net, `VSYS_BAT`, now carries U2 BAT, its bulk capacitor C13, R12 pin 1 and
+U6 SRN. R12 is in series between the cell and the charger/system.
+- PCB: the cell-to-charger copper is cut between C42 and C13.
+- A 0.6 / 0.5 mm path (F.Cu → via → B.Cu → via → F.Cu) joins R12 pad 1 to C13 / U2 BAT.
+- C42 moved 0.5 mm to make room for the via.
+- The Kelvin sense traces to SRP and SRN were already correct and are unchanged.
 
-The BQ27441-G1 measures current on the **low side**: SRP goes to the cell's negative (BAT−) side
-and SRN to the pack/system ground side, with the sense resistor between them. Here SRP sits on
-`BATTERY +` (~3.0–4.2 V above the gauge's VSS). That is far outside the SRP/SRN input range and,
-going by the datasheet's absolute-maximum ratings, may have damaged U6, which would also explain
-the gauge not answering reliably on I²C. *(Check the exact limit in the TI datasheet for your
-revision.)*
+> **Correction to my first review:** I originally suspected the SRP pin was on the wrong side,
+> because I assumed the gauge sensed on the low side. The datasheet shows the BQ27441-G1 is a
+> **high-side** gauge, and SRP/SRN are rated to VBAT + 0.3 V. So SRP on the cell side was right.
+> Reading the datasheet before concluding is the lesson there too.
 
-### 🟡 Other findings
+### 2. 🔴 Charger input stuck in 100 mA (USB100) mode
+The BQ24075 picks its input-current limit from EN2/EN1. The values come from datasheet
+Table 7-2: `00` = 100 mA, `01` = 500 mA, `10` = ILIM resistor, `11` = suspend.
 
-| # | Item | Risk | Rev B action |
-|---|---|---|---|
-| 3 | **JP1** (LDO OUT → +3V3) is a normally-open solder jumper | No 3.3 V anywhere until bridged | Replace with 0 Ω or close by default |
-| 4 | **JP4 / JP5** pin A not connected; EN1/EN2 of BQ24075 only reach GND when bridged | Floating EN pins → undefined input-current mode | Default to a defined state with resistors |
-| 5 | **J6 OLED pin order** is SDA, SCL, 3V3, GND | Most SSD1306 modules are GND, VCC, SCL, SDA → reversed supply | Match the module, mark pin 1 on silk |
-| 6 | BQ24075 **TS** tied to a fixed 10 kΩ (R26), no cell NTC | Charges at any temperature | Add 10 kΩ NTC at the cell to TS (and gauge) |
-| 7 | CHG / PGOOD only drive LEDs | Firmware cannot see charge state | Route to IO34 / IO35 |
-| 8 | SPX3819 dropout | 3.3 V rail sags below ~3.55 V cell | Terminate voltage set to 3.3 V in firmware; consider buck-boost |
-| 9 | 5 PCB footprints carry part names as references (`DW01A`, `FS8205A`, `BQ24771`, `EN1`, `EN2`) | Schematic ↔ PCB parity warnings, confusing assembly | Re-annotate and update PCB from schematic |
+In Rev A, each 3-pad solder jumper had **GND on the centre pad** and EN on an outer pad. The third
+pad was the 10 kΩ pull-up. The centre pad is the only one that can bridge to either side, so EN could
+only ever be tied to GND or left floating. It could **never be driven HIGH**. Floating EN pins fall
+back to the internal ~285 kΩ pull-downs (`00`), and the datasheet states *"Do not leave EN1 or EN2
+unconnected."*
 
-### ✅ Verified correct in Rev A
+The charger was therefore limited to **100 mA from USB**. The ESP32 with Wi-Fi alone draws about
+that much, so there was little or nothing left to charge the cell.
 
-- DW01A + FS8205A protection: BT1− → S1, S2 → system GND, OD → G1, OC → G2, CS via 1 kΩ, VCC via 100 Ω + 100 nF.
-- BQ24075 programming: ISET 1.13 kΩ (≈ 790 mA), ILIM 1.18 kΩ, TMR 47 kΩ, /CE pulled low, SYSOFF low.
-- I²C, GPOUT and the programming header are wired as intended.
-- PCB DRC: **0 unconnected items, 0 copper / clearance errors** (remaining items are library-version
-  mismatches and the reference-name parity warnings above). Report: [`docs/BatteryMonitor_DRC.rpt`](docs/BatteryMonitor_DRC.rpt)
+**Rev B fix:** the jumpers are rewired so the **centre pad is the EN signal**:
 
-### Rev B sense path (correct)
+| Jumper | Pad 1 | Pad 2 (centre) | Pad 3 | Default (factory bridge) | Result |
+|---|---|---|---|---|---|
+| JP4 | EN1 | GND | 10 kΩ pull-up | 1–2 bridged | EN1 = LOW |
+| JP5 | 10 kΩ pull-up | EN2 | GND | 1–2 bridged | EN2 = HIGH |
 
-```
-Cell −  ──┬── SRP (U6)
-          │
-         [R12 10 mΩ]   ← all battery current flows here
-          │
-PACK− / protection FETs ──┴── SRN (U6)      (follow the TI reference schematic for VSS placement)
-```
+`EN2 = 1, EN1 = 0` means the input limit comes from the ILIM resistor (1.18 kΩ, about 1.3 A).
+Cut the copper bridge and re-solder to choose another mode.
 
-**Takeaway:** for any gauge or current-sense IC, trace the high-current loop on the schematic
-and confirm the sense resistor is in series with it, and that the sense pins sit inside their
-common-mode range. An ERC run does not catch this; a netlist review does.
+### 3. 🟡 3.3 V rail open by default
+JP1 (LDO output → `+3V3`) was a normally-open solder jumper. Until someone bridged it, the ESP32,
+the I²C pull-ups and the OLED had no supply.
+**Rev B fix:** JP1 is now a normally-closed (bridged) jumper. You can still cut it to measure ESP32
+current.
+
+### 4. 🟡 Schematic ↔ PCB mismatch
+Five footprints carried part names as reference designators (`DW01A`, `FS8205A`, `BQ24771`, `EN1`,
+`EN2`), which caused 10 parity warnings and a confusing assembly drawing.
+**Rev B fix:** they are renamed to U3, U4, U6, JP4 and JP5. **Parity issues: 10 → 0.**
+
+### ✅ Reviewed and kept as-is
+- **DW01A + FS8205A protection:**
+  - BT1− → S1, S2 → system GND.
+  - OD → G1, OC → G2.
+  - CS via 1 kΩ.
+  - VCC via 100 Ω + 100 nF.
+- **BQ24075 programming:**
+  - ISET 1.13 kΩ (≈ 790 mA).
+  - ILIM 1.18 kΩ.
+  - TMR 47 kΩ.
+  - /CE and SYSOFF low.
+- **BQ27441:**
+  - BAT Kelvin to the cell, 1 µF on BAT.
+  - 0.47 µF on VDD.
+  - BIN 10 kΩ to VSS.
+  - GPOUT pull-up to IO27.
+
+### Verification summary
+
+| Check | Rev A | Rev B |
+|---|---|---|
+| ERC errors | 0 (did not catch the faults) | **0** |
+| DRC errors / unconnected | 0 / 0 | **0 / 0** |
+| Schematic ↔ PCB parity | 10 issues | **0** |
+| Battery current through R12 | ❌ no | ✅ yes (netlist-verified) |
+| Charger input mode | ❌ USB100 (100 mA) | ✅ ILIM (~1.3 A) |
+| Built and bench-tested | ✅ built, failed | ⏳ pending |
+
+Remaining DRC items are 43 `lib_footprint_mismatch` warnings. They mean the board's footprints are
+older copies of the KiCad library ones, which is cosmetic.
+
+**Takeaway:** ERC passed on a board that could not work. Neither problem is an electrical-rule
+violation; both are *design-intent* errors. They are caught by tracing the high-current loop and
+every configuration pin against the datasheet, which I now do as a checklist before release.
+
+---
+
+## Open items for Rev C (not blocking)
+
+| Item | Why |
+|---|---|
+| 10 kΩ NTC on the cell → BQ24075 TS (now a fixed 10 kΩ, R26) | Charger currently charges at any temperature |
+| Route CHG / PGOOD to IO34 / IO35 | Firmware could read charge state directly |
+| Low-dropout or buck-boost 3.3 V | SPX3819 drops out below ~3.55 V cell |
+| Confirm OLED module pin order before plugging into J6 (SDA, SCL, 3V3, GND) | Many SSD1306 modules are GND, VCC, SCL, SDA |
+
+## Rev B bring-up plan
+
+1. Inspect the JP1, JP4 and JP5 bridges. Power from a current-limited bench supply at 3.7 V on BT1 (no USB).
+2. Check `+3V3`. On I²C, scan for the gauge at **0x55**.
+3. Apply a known load and confirm the gauge `AverageCurrent()` matches a series ammeter within ±5 %.
+4. Connect USB. Current should turn **positive** and be ≈ 790 mA in the CC phase. Check that `CHG` lights.
+5. Run one learning cycle (full → rest → discharge to 3.3 V → rest) and confirm SOH reports *ready*.
 
 ---
 
 ## Firmware
 
-Located in [`firmware/`](firmware/). Written for the Rev B sense path, compiles cleanly for
-**ESP32 Dev Module** (≈ 75 % flash, 15 % RAM).
+Located in [`firmware/`](firmware/). Compiles cleanly for **ESP32 Dev Module** (≈ 75 % flash,
+15 % RAM).
 
 | Folder | Use |
 |---|---|
@@ -138,43 +182,54 @@ Located in [`firmware/`](firmware/). Written for the Rev B sense path, compiles 
 | `firmware/BatteryMonitor_SingleFile/` | Same code in one file for copy-paste into a new sketch |
 
 Features:
-- Own BQ27441 driver (no external library): unseal, data-memory config with checksum,
-  ITPOR re-config after battery removal, I²C bus recovery.
-- SOC (filtered / unfiltered), SOH with learning status, FCC vs design capacity, voltage,
-  current, power, temperature, Wh, time-to-empty / time-to-full, cycle counter saved in NVS.
-- Alerts: SOC low / critical, over / under-voltage, hot / cold, SOH low, battery missing, gauge fault.
-- 6-page SSD1306 UI (SOC, SOH verdict, capacity bars, live data, advice, SOH learning guide).
-- Wi-Fi AP dashboard at `http://192.168.4.1/` and JSON at `/api`.
+- **BQ27441 driver** with no external library:
+  - unseal, data-memory config with checksum
+  - ITPOR re-config after battery removal
+  - I²C bus recovery
+- **Battery data:**
+  - SOC (filtered / unfiltered) and SOH with learning status
+  - FCC vs design capacity
+  - voltage, current, power, temperature, Wh
+  - time-to-empty / time-to-full
+  - cycle counter saved in NVS
+- **Alerts:** SOC low / critical, over- and under-voltage, hot / cold, SOH low, battery missing, gauge fault.
+- **6-page SSD1306 UI:** SOC, SOH verdict, capacity bars, live data, advice, SOH learning guide.
+- **Wi-Fi AP dashboard** at `http://192.168.4.1/` and JSON at `/api`.
 
-Set **`BATTERY_DESIGN_CAPACITY_MAH`** in `config.h` before flashing, and change the default
-AP password (`WIFI_AP_PASS`) for anything other than bench use.
+Before flashing:
+- Set **`BATTERY_DESIGN_CAPACITY_MAH`** in `config.h`.
+- Change the default AP password (`WIFI_AP_PASS`) for anything beyond bench use.
+
 Detailed usage: [`firmware/BatteryMonitor/README.md`](firmware/BatteryMonitor/README.md).
 
 ---
 
 ## Gallery
 
-| Top | Bottom |
+| Top (Rev B) | Bottom (Rev B) |
 |---|---|
 | ![Top](docs/images/battery_top_flat.png) | ![Bottom](docs/images/battery_bottom.png) |
 
-Copper: [F.Cu](docs/images/battery_F_Cu.svg) · [B.Cu](docs/images/battery_B_Cu.svg)
+Copper: [F.Cu](docs/images/battery_F_Cu.svg) · [B.Cu](docs/images/battery_B_Cu.svg) · Rev A render: [battery_revA_3d_top.png](docs/images/battery_revA_3d_top.png)
 
 **3D model:** [`hardware/3d/BatteryMonitor.stl`](hardware/3d/BatteryMonitor.stl) opens in GitHub's
-interactive viewer (drag to rotate). STEP and GLB are in the same folder.
+interactive viewer, so you can drag to rotate it. STEP and GLB are in the same folder.
 
 ## Repository layout
 
 ```
 hardware/
-  BatteryMonitor.kicad_sch / .kicad_pcb / .kicad_pro   KiCad project (Rev A)
-  fab/BatteryMonitor_gerbers.zip                       Gerbers + drill (Rev A — do not reorder as-is)
-  3d/                                                  STL, STEP, GLB
+  BatteryMonitor.kicad_sch / .kicad_pcb / .kicad_pro   KiCad project — Rev B
+  fab/BatteryMonitor_RevB_gerbers.zip                  Gerbers + drill (Rev B)
+  fab/BatteryMonitor_RevB_CPL.csv                      Pick-and-place (top)
+  3d/                                                  STL, STEP, GLB (Rev B)
+  archive/rev_a/                                       Original Rev A design + gerbers (do not order)
 firmware/
   BatteryMonitor/                                      Multi-file Arduino sketch
   BatteryMonitor_SingleFile/                           Single-file version
 docs/
-  BatteryMonitor_schematic.pdf, _BOM.csv, _DRC.rpt, _ERC.rpt
+  BatteryMonitor_RevB_schematic.pdf, _BOM.csv, _DRC.rpt, _ERC.rpt
+  archive/BatteryMonitor_RevA_schematic.pdf
   images/                                              Renders and copper plots
 ```
 

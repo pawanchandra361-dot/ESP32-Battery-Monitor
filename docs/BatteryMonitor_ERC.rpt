@@ -1,19 +1,10 @@
-ERC report (2026-12-18T21:26:02, Encoding UTF8)
+ERC report (2026-12-18T21:50:54, Encoding UTF8)
 Report includes: Errors, Warnings
 
 ***** Sheet /
 [lib_symbol_mismatch]: Symbol 'USB_C_Receptacle_USB2.0_16P' doesn't match copy in library 'Connector'
     ; warning
     @(43.18 mm, 39.37 mm): Symbol J1 [USB_C_Receptacle_USB2.0_16P]
-[lib_symbol_mismatch]: Symbol 'SolderJumper_3_Open' doesn't match copy in library 'Jumper'
-    ; warning
-    @(50.80 mm, 114.30 mm): Symbol JP4 [SolderJumper_3_Open]
-[lib_symbol_mismatch]: Symbol 'SolderJumper_3_Open' doesn't match copy in library 'Jumper'
-    ; warning
-    @(59.69 mm, 116.84 mm): Symbol JP5 [SolderJumper_3_Open]
-[lib_symbol_mismatch]: Symbol 'SolderJumper_2_Open' doesn't match copy in library 'Jumper'
-    ; warning
-    @(77.47 mm, 172.72 mm): Symbol JP1 [SolderJumper_2_Open]
 [lib_symbol_mismatch]: Symbol 'LED_Small' doesn't match copy in library 'Device'
     ; warning
     @(97.79 mm, 127.00 mm): Symbol D4 [LED_Small]
@@ -24,7 +15,7 @@ Report includes: Errors, Warnings
     ; warning
     @(262.89 mm, 36.83 mm): Symbol BT1 [Battery_Cell]
 
- ** ERC messages: 7  Errors 0  Warnings 7
+ ** ERC messages: 4  Errors 0  Warnings 4
 
  ** Ignored checks:
     - Global label only appears once in the schematic

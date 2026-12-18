@@ -1,5 +1,5 @@
 ** Drc report for BatteryMonitor.kicad_pcb **
-** Created on 2026-12-18T21:26:12 **
+** Created on 2026-12-18T21:51:14 **
 ** Report includes: Errors, Warnings **
 
 ** Found 43 DRC violations **
@@ -14,7 +14,7 @@
     @(123.7150 mm, 112.8500 mm): Footprint D5
 [lib_footprint_mismatch]: Footprint 'C_0805_2012Metric' does not match copy in library 'Capacitor_SMD'
     Local override; warning
-    @(114.3000 mm, 110.0000 mm): Footprint C42
+    @(113.8000 mm, 110.0000 mm): Footprint C42
 [lib_footprint_mismatch]: Footprint 'C_0805_2012Metric' does not match copy in library 'Capacitor_SMD'
     Local override; warning
     @(121.4000 mm, 105.7000 mm): Footprint C16
@@ -65,7 +65,7 @@
     @(106.9000 mm, 109.3000 mm): Footprint R14
 [lib_footprint_mismatch]: Footprint 'SOT-23-6' does not match copy in library 'Package_TO_SOT_SMD'
     Local override; warning
-    @(101.4000 mm, 109.9000 mm): Footprint FS8205A
+    @(101.4000 mm, 109.9000 mm): Footprint U4
 [lib_footprint_mismatch]: Footprint 'R_0402_1005Metric_Pad0.72x0.64mm_HandSolder' does not match copy in library 'Resistor_SMD'
     Local override; warning
     @(124.3025 mm, 107.5500 mm): Footprint R21
@@ -135,32 +135,7 @@
 
 ** Found 0 unconnected pads **
 
-** Found 10 Footprint errors **
-[missing_footprint]: Missing footprint JP4 (SolderJumper_3_Open)
-    Local override; warning
-[missing_footprint]: Missing footprint JP5 (SolderJumper_3_Open)
-    Local override; warning
-[missing_footprint]: Missing footprint U3 (DW01A)
-    Local override; warning
-[missing_footprint]: Missing footprint U4 (FS8205A)
-    Local override; warning
-[missing_footprint]: Missing footprint U6 (BQ27441DRZR-G1B)
-    Local override; warning
-[extra_footprint]: Extra footprint
-    Local override; warning
-    @(101.0500 mm, 104.3500 mm): Footprint DW01A
-[extra_footprint]: Extra footprint
-    Local override; warning
-    @(109.8250 mm, 100.7000 mm): Footprint BQ24771
-[extra_footprint]: Extra footprint
-    Local override; warning
-    @(101.4000 mm, 109.9000 mm): Footprint FS8205A
-[extra_footprint]: Extra footprint
-    Local override; warning
-    @(118.2575 mm, 115.5500 mm): Footprint EN2
-[extra_footprint]: Extra footprint
-    Local override; warning
-    @(121.3000 mm, 115.5500 mm): Footprint EN1
+** Found 0 Footprint errors **
 
 ** Ignored checks **
     - Footprint has no courtyard defined

@@ -17,7 +17,8 @@ OLED pe, Serial Monitor pe, aur WiFi web dashboard pe.
 
 - **BQ24075 charger**: ISET 1.13 k → ~790 mA charge, ~79 mA termination. CHG → red LED D4, PGOOD → blue LED D5 (ye ESP32 tak nahi jaate).
 - **Sense resistor R12 = 10 mΩ** → BQ27441 ka default calibration isi ke liye hai.
-  ⚠️ **Rev A PCB pe R12 current path me nahi hai aur SRP battery + pe laga hai** — is board pe current / SOC / SOH sahi nahi aayenge. Details: repo ka main `README.md` → *Rev A lessons learned*. Firmware Rev B (sahi low-side sense) ke liye likha gaya hai.
+  ⚠️ **Rev A PCB pe R12 battery current path me nahi tha** (charger BAT seedha cell+ pe tha), isliye Rev A board pe current / SOC / SOH sahi nahi aate. **Rev B** me R12 cell+ aur charger BAT (`VSYS_BAT`) ke beech series me hai — TI datasheet ke hisaab se high-side: SRP → cell side, SRN → system side. Details: repo ka main `README.md`.
+- **Rev B charger defaults:** JP4 bridged → EN1 = LOW, JP5 bridged → EN2 = HIGH → input current ILIM resistor se (~1.3 A). Rev A me EN pins kabhi HIGH nahi ho sakte the → charger 100 mA (USB100) mode me atka rehta.
 - **DW01A + FS8205A** = over-charge / over-discharge / short protection (hardware, firmware ki zaroorat nahi).
 
 ## 2. Files
